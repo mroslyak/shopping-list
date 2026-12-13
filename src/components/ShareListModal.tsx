@@ -284,8 +284,8 @@ export const ShareListModal: React.FC<ShareListModalProps> = ({
                 <span>Store Names ({activeList.stores.length})</span>
               </div>
               <p className="modal-hint">
-                Tag items with a store so anyone at Costco or Trader Joe&rsquo;s can filter to just
-                that store.
+                Tag items with a store (Costco, TJs, Whole Foods, or Any) so anyone can filter to
+                just that store while shopping.
               </p>
 
               <div className="store-manage-chips">

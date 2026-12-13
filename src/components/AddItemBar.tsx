@@ -166,13 +166,6 @@ export const AddItemBar: React.FC<AddItemBarProps> = ({
           <div className="field-inline">
             <span className="field-label">Store</span>
             <div className="category-chips">
-              <button
-                type="button"
-                className={`chip ${selectedStore === '' ? 'chip-active' : ''}`}
-                onClick={() => setSelectedStore('')}
-              >
-                Any store
-              </button>
               {stores.map((store) => (
                 <button
                   key={store}
@@ -184,6 +177,13 @@ export const AddItemBar: React.FC<AddItemBarProps> = ({
                   <span>{store}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                className={`chip ${selectedStore === '' ? 'chip-active' : ''}`}
+                onClick={() => setSelectedStore('')}
+              >
+                Any
+              </button>
             </div>
             <div className="inline-add-store">
               <input

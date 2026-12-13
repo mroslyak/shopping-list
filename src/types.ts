@@ -9,7 +9,7 @@ export type CategoryId =
   | 'household'
   | 'other';
 
-export const DEFAULT_STORES = ["Trader Joe's", 'Costco', 'Whole Foods', 'Target'];
+export const DEFAULT_STORES = ['Costco', 'TJs', 'Whole Foods'];
 
 export const EXPIRATION_PRESETS: { label: string; shortLabel: string; days: number | null }[] = [
   { label: 'Never', shortLabel: 'Never', days: null },

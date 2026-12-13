@@ -276,16 +276,16 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             );
           })}
 
-          {activeCountsByStore.unassigned > 0 && (
-            <button
-              type="button"
-              className={`chip ${selectedStore === STORE_FILTER_UNASSIGNED ? 'chip-active' : ''}`}
-              onClick={() => onSelectStore(STORE_FILTER_UNASSIGNED)}
-            >
-              <span>Any store</span>
+          <button
+            type="button"
+            className={`chip ${selectedStore === STORE_FILTER_UNASSIGNED ? 'chip-active' : ''}`}
+            onClick={() => onSelectStore(STORE_FILTER_UNASSIGNED)}
+          >
+            <span>Any</span>
+            {activeCountsByStore.unassigned > 0 && (
               <span className="chip-count">{activeCountsByStore.unassigned}</span>
-            </button>
-          )}
+            )}
+          </button>
         </div>
 
         <button
@@ -427,13 +427,6 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
               <div className="form-group">
                 <label>Store</label>
                 <div className="category-chips">
-                  <button
-                    type="button"
-                    className={`chip chip-sm ${editStore === '' ? 'chip-active' : ''}`}
-                    onClick={() => setEditStore('')}
-                  >
-                    Any store
-                  </button>
                   {allStoreNames.map((store) => (
                     <button
                       key={store}
@@ -445,6 +438,13 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                       <span>{store}</span>
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    className={`chip chip-sm ${editStore === '' ? 'chip-active' : ''}`}
+                    onClick={() => setEditStore('')}
+                  >
+                    Any
+                  </button>
                 </div>
               </div>
 

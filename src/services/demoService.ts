@@ -11,7 +11,7 @@ import { guessCategory } from '../utils/categories';
 import { DAY_MS, generateInviteCode, SEVEN_DAYS_MS } from '../utils/time';
 import { GroceryDataService, Unsubscribe } from './dataService';
 
-const STORAGE_KEY = 'family-cart-demo-state-v2';
+const STORAGE_KEY = 'family-cart-demo-state-v3';
 
 export const DEMO_PERSONAS: AppUser[] = [
   {
@@ -79,7 +79,7 @@ function createSeedState(): DemoState {
       name: 'Honeycrisp Apples',
       quantity: '6',
       category: 'produce',
-      store: "Trader Joe's",
+      store: 'TJs',
       checked: false,
       addedByUid: DEMO_PERSONAS[1].uid,
       addedByName: DEMO_PERSONAS[1].displayName,
@@ -127,7 +127,7 @@ function createSeedState(): DemoState {
       name: 'Avocados',
       quantity: '3 ripe',
       category: 'produce',
-      store: "Trader Joe's",
+      store: 'TJs',
       checked: true,
       addedByUid: DEMO_PERSONAS[1].uid,
       addedByName: DEMO_PERSONAS[1].displayName,
@@ -178,12 +178,12 @@ function createSeedState(): DemoState {
   });
 
   const auditEvents: AuditEvent[] = [
-    makeAudit('ev-1', 'item-4', 'Avocados', 'checked', DEMO_PERSONAS[2], now - 18 * min, "Store: Trader Joe's"),
+    makeAudit('ev-1', 'item-4', 'Avocados', 'checked', DEMO_PERSONAS[2], now - 18 * min, 'Store: TJs'),
     makeAudit('ev-2', 'item-3', 'Sourdough Loaf', 'added', DEMO_PERSONAS[2], now - 45 * min, 'Qty: 1 · Store: Whole Foods'),
     makeAudit('ev-3', 'item-2', 'Organic Whole Milk', 'added', DEMO_PERSONAS[0], now - 2 * hr, 'Qty: 2 gal · Store: Costco · Expires in 1d'),
-    makeAudit('ev-4', 'item-1', 'Honeycrisp Apples', 'added', DEMO_PERSONAS[1], now - 3 * hr, "Qty: 6 · Store: Trader Joe's · Expires in 7d"),
+    makeAudit('ev-4', 'item-1', 'Honeycrisp Apples', 'added', DEMO_PERSONAS[1], now - 3 * hr, 'Qty: 6 · Store: TJs · Expires in 7d'),
     makeAudit('ev-5', 'item-5', 'Paper Towels', 'added', DEMO_PERSONAS[0], now - 5 * hr, 'Qty: 12-pack · Store: Costco'),
-    makeAudit('ev-6', 'item-4', 'Avocados', 'added', DEMO_PERSONAS[1], now - DAY_MS - 2 * hr, "Qty: 3 ripe · Store: Trader Joe's"),
+    makeAudit('ev-6', 'item-4', 'Avocados', 'added', DEMO_PERSONAS[1], now - DAY_MS - 2 * hr, 'Qty: 3 ripe · Store: TJs'),
   ];
 
   return {
