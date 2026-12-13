@@ -52,13 +52,14 @@ service cloud.firestore {
         allow read, write: if isListMember(listId);
       }
 
-      // 7-day append-only audit log (expired automatically via Firestore TTL on `expiresAt`)
+      // 7-day append-only audit log (only expired >7d entries may be purged)
       match /auditEvents/{eventId} {
         allow read: if isListMember(listId);
         allow create: if isListMember(listId) &&
           request.resource.data.actorId == request.auth.uid &&
           request.resource.data.expiresAt is timestamp;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isListMember(listId) && resource.data.expiresAt <= request.time;
       }
     }
   }

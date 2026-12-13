@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -81,6 +82,49 @@ function buildAuditDoc(
     payload.details = details;
   }
   return payload;
+}
+
+const purgedListsThisSession = new Set<string>();
+
+/**
+ * Spark-plan-friendly cleanup: opportunistically deletes expired items and
+ * audit events older than 7 days when a list is opened (no Blaze TTL needed).
+ */
+async function purgeExpiredDocs(listId: string): Promise<void> {
+  if (purgedListsThisSession.has(listId)) return;
+  purgedListsThisSession.add(listId);
+
+  try {
+    const db = getFirestoreDb();
+    const nowTs = Timestamp.fromMillis(Date.now());
+
+    const [expiredItemsSnap, expiredAuditSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'lists', listId, 'items'),
+          where('expiresAt', '<=', nowTs),
+          limit(100)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'lists', listId, 'auditEvents'),
+          where('expiresAt', '<=', nowTs),
+          limit(100)
+        )
+      ),
+    ]);
+
+    if (expiredItemsSnap.empty && expiredAuditSnap.empty) return;
+
+    const batch = writeBatch(db);
+    expiredItemsSnap.docs.forEach((d) => batch.delete(d.ref));
+    expiredAuditSnap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  } catch {
+    // Best-effort cleanup (e.g., offline or clock skew); retry on next session
+    purgedListsThisSession.delete(listId);
+  }
 }
 
 export const firestoreService: GroceryDataService = {
@@ -239,6 +283,7 @@ export const firestoreService: GroceryDataService = {
 
   subscribeItems(listId, onUpdate, onError): Unsubscribe {
     const db = getFirestoreDb();
+    void purgeExpiredDocs(listId);
     const q = query(
       collection(db, 'lists', listId, 'items'),
       orderBy('addedAt', 'desc')

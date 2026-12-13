@@ -6,8 +6,8 @@ A mobile-first shared grocery list app built with **React + TypeScript + Vite + 
 - **Real-time shared lists**: Create one or more lists and invite family via a 6-character code or one-tap link (`?join=CODE`).
 - **Grocery-store offline support**: Uses Cloud Firestore persistent local cache + a PWA service worker so checking off items works even with zero cell signal inside a store and syncs automatically when back online.
 - **Store names & filtering**: Assign items to stores (`Costco`, `TJs`, `Whole Foods`, `Any`, plus any custom stores you add) and filter your list to a single store while shopping.
-- **Automatic item expiration**: Set a list-wide default or per-item expiration (`1d`, `3d`, `7d`, `14d`, `30d`, or `Never`). Expired items disappear immediately on the client and are purged automatically on the backend via Firestore TTL (`items.expiresAt`).
-- **7-day audit history**: Every add, check-off, uncheck, edit, and delete is logged atomically with who did it and when. Entries automatically expire after 7 days via Firestore TTL (`auditEvents.expiresAt`).
+- **Automatic item expiration**: Set a list-wide default or per-item expiration (`1d`, `3d`, `7d`, `14d`, `30d`, or `Never`). Expired items disappear immediately and are automatically purged on the free Spark plan when any family member opens the list.
+- **7-day audit history**: Every add, check-off, uncheck, edit, and delete is logged atomically with who did it and when. Entries older than 7 days are automatically filtered out and cleaned up without needing a paid Blaze plan.
 - **Smart aisle grouping**: Auto-categorizes common groceries (Produce, Dairy & Eggs, Bakery, Pantry, etc.) with optional manual override and flat/aisle toggle.
 - **Built-in Demo Mode**: Try the full UI locally (including switching between simulated family members) before connecting Firebase.
 
@@ -57,8 +57,7 @@ firebase deploy
 
 `firebase deploy` automatically uploads:
 - Your built PWA to **Firebase Hosting** (gives you a free HTTPS URL like `https://your-project.web.app`)
-- Member-only security rules from `firestore.rules`
-- The **7-day TTL policy** on `auditEvents.expiresAt` from `firestore.indexes.json` (you can verify it under **Firestore -> Time-to-live** in the Firebase Console).
+- Member-only security rules from `firestore.rules` (all on the free Spark plan—no billing required)
 
 ---
 
