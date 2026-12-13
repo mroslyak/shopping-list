@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -55,6 +55,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const [groupByAisle, setGroupByAisle] = useState(true);
   const [showChecked, setShowChecked] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [fadingOutIds, setFadingOutIds] = useState<Set<string>>(() => new Set());
+  const fadeTimersRef = useRef<Map<string, number>>(new Map());
 
   const [editingItem, setEditingItem] = useState<GroceryItem | null>(null);
   const [editName, setEditName] = useState('');
@@ -63,6 +65,49 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const [editStore, setEditStore] = useState('');
   const [editExpireMode, setEditExpireMode] = useState<'keep' | number | null>('keep');
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // Clean up any pending fade-out timers on unmount
+  useEffect(() => {
+    const timers = fadeTimersRef.current;
+    return () => {
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+      timers.clear();
+    };
+  }, []);
+
+  const handleCheckboxClick = (item: GroceryItem) => {
+    // Unchecking an already checked item happens immediately
+    if (item.checked) {
+      void onToggleChecked(item);
+      return;
+    }
+
+    // If user taps again while fading out, cancel the check-off
+    const existingTimer = fadeTimersRef.current.get(item.id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      fadeTimersRef.current.delete(item.id);
+      setFadingOutIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+      return;
+    }
+
+    // Show checked state and gently fade downward before moving to Checked off
+    setFadingOutIds((prev) => new Set(prev).add(item.id));
+    const timerId = window.setTimeout(() => {
+      fadeTimersRef.current.delete(item.id);
+      setFadingOutIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+      void onToggleChecked(item);
+    }, 1100);
+    fadeTimersRef.current.set(item.id, timerId);
+  };
 
   // Refresh clock every minute so auto-expired items vanish on time and countdowns stay fresh
   useEffect(() => {
@@ -183,16 +228,29 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   const renderItemRow = (item: GroceryItem) => {
     const cat = CATEGORY_MAP[item.category] || CATEGORY_MAP.other;
     const expiringSoon = isExpiringSoon(item.expiresAt, nowMs);
+    const isFadingOut = !item.checked && fadingOutIds.has(item.id);
+    const visualChecked = item.checked || isFadingOut;
 
     return (
-      <div key={item.id} className={`grocery-row ${item.checked ? 'is-checked' : ''}`}>
+      <div
+        key={item.id}
+        className={`grocery-row ${item.checked ? 'is-checked' : ''} ${
+          isFadingOut ? 'is-fading-down' : ''
+        }`}
+      >
         <button
           type="button"
-          className={`checkbox-btn ${item.checked ? 'checked' : ''}`}
-          onClick={() => onToggleChecked(item)}
-          aria-label={item.checked ? `Uncheck ${item.name}` : `Check off ${item.name}`}
+          className={`checkbox-btn ${visualChecked ? 'checked' : ''}`}
+          onClick={() => handleCheckboxClick(item)}
+          aria-label={
+            isFadingOut
+              ? `Undo check off ${item.name}`
+              : item.checked
+              ? `Uncheck ${item.name}`
+              : `Check off ${item.name}`
+          }
         >
-          {item.checked && <Check size={16} strokeWidth={3} />}
+          {visualChecked && <Check size={16} strokeWidth={3} />}
         </button>
 
         <div className="grocery-row-body" onClick={() => openEditor(item)}>

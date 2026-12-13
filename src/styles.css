@@ -712,6 +712,31 @@ button {
   background: #fafaf7;
 }
 
+.grocery-row.is-fading-down {
+  background: #f2f8f5;
+  animation: fadeSlideDown 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.grocery-row.is-fading-down .grocery-item-name {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+@keyframes fadeSlideDown {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  25% {
+    opacity: 0.92;
+    transform: translateY(2px);
+  }
+  100% {
+    opacity: 0.08;
+    transform: translateY(18px);
+  }
+}
+
 .checkbox-btn {
   width: 28px;
   height: 28px;

@@ -6,6 +6,7 @@ import {
   Trash2,
   Pencil,
   Clock,
+  LucideIcon,
 } from 'lucide-react';
 import { AuditAction, AuditEvent, GroceryList } from '../types';
 import {
@@ -22,7 +23,7 @@ interface AuditHistoryViewProps {
 
 const ACTION_META: Record<
   AuditAction,
-  { label: string; verb: string; badgeClass: string; Icon: React.FC<{ size?: number }> }
+  { label: string; verb: string; badgeClass: string; Icon: LucideIcon }
 > = {
   added: {
     label: 'Added',
