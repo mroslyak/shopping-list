@@ -2,15 +2,16 @@ import {
   AppUser,
   AuditAction,
   AuditEvent,
+  DEFAULT_STORES,
   GroceryItem,
   GroceryList,
   ListMember,
 } from '../types';
 import { guessCategory } from '../utils/categories';
-import { generateInviteCode, SEVEN_DAYS_MS } from '../utils/time';
+import { DAY_MS, generateInviteCode, SEVEN_DAYS_MS } from '../utils/time';
 import { GroceryDataService, Unsubscribe } from './dataService';
 
-const STORAGE_KEY = 'family-cart-demo-state-v1';
+const STORAGE_KEY = 'family-cart-demo-state-v2';
 
 export const DEMO_PERSONAS: AppUser[] = [
   {
@@ -53,11 +54,10 @@ function createSeedState(): DemoState {
   const now = Date.now();
   const min = 60 * 1000;
   const hr = 60 * min;
-  const day = 24 * hr;
 
   const members: Record<string, ListMember> = {};
   for (const p of DEMO_PERSONAS) {
-    members[p.uid] = { ...p, joinedAt: now - 5 * day };
+    members[p.uid] = { ...p, joinedAt: now - 5 * DAY_MS };
   }
 
   const listId = 'demo-list-family';
@@ -68,7 +68,9 @@ function createSeedState(): DemoState {
     ownerId: DEMO_PERSONAS[0].uid,
     memberIds: DEMO_PERSONAS.map((p) => p.uid),
     members,
-    createdAt: now - 5 * day,
+    stores: [...DEFAULT_STORES],
+    autoExpireDays: 7,
+    createdAt: now - 5 * DAY_MS,
   };
 
   const items: GroceryItem[] = [
@@ -77,6 +79,7 @@ function createSeedState(): DemoState {
       name: 'Honeycrisp Apples',
       quantity: '6',
       category: 'produce',
+      store: "Trader Joe's",
       checked: false,
       addedByUid: DEMO_PERSONAS[1].uid,
       addedByName: DEMO_PERSONAS[1].displayName,
@@ -84,13 +87,15 @@ function createSeedState(): DemoState {
       checkedByUid: null,
       checkedByName: null,
       checkedAt: null,
+      expiresAt: now + 6 * DAY_MS,
       updatedAt: now - 3 * hr,
     },
     {
       id: 'item-2',
       name: 'Organic Whole Milk',
-      quantity: '1 gal',
+      quantity: '2 gal',
       category: 'dairy',
+      store: 'Costco',
       checked: false,
       addedByUid: DEMO_PERSONAS[0].uid,
       addedByName: DEMO_PERSONAS[0].displayName,
@@ -98,6 +103,7 @@ function createSeedState(): DemoState {
       checkedByUid: null,
       checkedByName: null,
       checkedAt: null,
+      expiresAt: now + 18 * hr,
       updatedAt: now - 2 * hr,
     },
     {
@@ -105,6 +111,7 @@ function createSeedState(): DemoState {
       name: 'Sourdough Loaf',
       quantity: '1',
       category: 'bakery',
+      store: 'Whole Foods',
       checked: false,
       addedByUid: DEMO_PERSONAS[2].uid,
       addedByName: DEMO_PERSONAS[2].displayName,
@@ -112,6 +119,7 @@ function createSeedState(): DemoState {
       checkedByUid: null,
       checkedByName: null,
       checkedAt: null,
+      expiresAt: null,
       updatedAt: now - 45 * min,
     },
     {
@@ -119,28 +127,32 @@ function createSeedState(): DemoState {
       name: 'Avocados',
       quantity: '3 ripe',
       category: 'produce',
+      store: "Trader Joe's",
       checked: true,
       addedByUid: DEMO_PERSONAS[1].uid,
       addedByName: DEMO_PERSONAS[1].displayName,
-      addedAt: now - 1 * day - 2 * hr,
+      addedAt: now - DAY_MS - 2 * hr,
       checkedByUid: DEMO_PERSONAS[2].uid,
       checkedByName: DEMO_PERSONAS[2].displayName,
       checkedAt: now - 18 * min,
+      expiresAt: now + 5 * DAY_MS,
       updatedAt: now - 18 * min,
     },
     {
       id: 'item-5',
-      name: 'Greek Yogurt',
-      quantity: '32 oz',
-      category: 'dairy',
-      checked: true,
+      name: 'Paper Towels',
+      quantity: '12-pack',
+      category: 'household',
+      store: 'Costco',
+      checked: false,
       addedByUid: DEMO_PERSONAS[0].uid,
       addedByName: DEMO_PERSONAS[0].displayName,
-      addedAt: now - 2 * day,
-      checkedByUid: DEMO_PERSONAS[1].uid,
-      checkedByName: DEMO_PERSONAS[1].displayName,
-      checkedAt: now - 1 * day,
-      updatedAt: now - 1 * day,
+      addedAt: now - 5 * hr,
+      checkedByUid: null,
+      checkedByName: null,
+      checkedAt: null,
+      expiresAt: null,
+      updatedAt: now - 5 * hr,
     },
   ];
 
@@ -166,13 +178,12 @@ function createSeedState(): DemoState {
   });
 
   const auditEvents: AuditEvent[] = [
-    makeAudit('ev-1', 'item-4', 'Avocados', 'checked', DEMO_PERSONAS[2], now - 18 * min),
-    makeAudit('ev-2', 'item-3', 'Sourdough Loaf', 'added', DEMO_PERSONAS[2], now - 45 * min, 'Qty: 1'),
-    makeAudit('ev-3', 'item-2', 'Organic Whole Milk', 'added', DEMO_PERSONAS[0], now - 2 * hr, 'Qty: 1 gal'),
-    makeAudit('ev-4', 'item-1', 'Honeycrisp Apples', 'added', DEMO_PERSONAS[1], now - 3 * hr, 'Qty: 6'),
-    makeAudit('ev-5', 'item-5', 'Greek Yogurt', 'checked', DEMO_PERSONAS[1], now - 1 * day),
-    makeAudit('ev-6', 'item-4', 'Avocados', 'added', DEMO_PERSONAS[1], now - 1 * day - 2 * hr, 'Qty: 3 ripe'),
-    makeAudit('ev-7', 'item-5', 'Greek Yogurt', 'added', DEMO_PERSONAS[0], now - 2 * day, 'Qty: 32 oz'),
+    makeAudit('ev-1', 'item-4', 'Avocados', 'checked', DEMO_PERSONAS[2], now - 18 * min, "Store: Trader Joe's"),
+    makeAudit('ev-2', 'item-3', 'Sourdough Loaf', 'added', DEMO_PERSONAS[2], now - 45 * min, 'Qty: 1 · Store: Whole Foods'),
+    makeAudit('ev-3', 'item-2', 'Organic Whole Milk', 'added', DEMO_PERSONAS[0], now - 2 * hr, 'Qty: 2 gal · Store: Costco · Expires in 1d'),
+    makeAudit('ev-4', 'item-1', 'Honeycrisp Apples', 'added', DEMO_PERSONAS[1], now - 3 * hr, "Qty: 6 · Store: Trader Joe's · Expires in 7d"),
+    makeAudit('ev-5', 'item-5', 'Paper Towels', 'added', DEMO_PERSONAS[0], now - 5 * hr, 'Qty: 12-pack · Store: Costco'),
+    makeAudit('ev-6', 'item-4', 'Avocados', 'added', DEMO_PERSONAS[1], now - DAY_MS - 2 * hr, "Qty: 3 ripe · Store: Trader Joe's"),
   ];
 
   return {
@@ -262,6 +273,8 @@ export const demoService: GroceryDataService = {
         },
         {} as Record<string, ListMember>
       ),
+      stores: [...DEFAULT_STORES],
+      autoExpireDays: null,
       createdAt: now,
     };
     state.lists.push(list);
@@ -286,10 +299,28 @@ export const demoService: GroceryDataService = {
     return found.id;
   },
 
+  async updateListSettings(listId, settings): Promise<void> {
+    const state = loadState();
+    state.lists = state.lists.map((l) => {
+      if (l.id !== listId) return l;
+      return {
+        ...l,
+        stores: settings.stores !== undefined ? settings.stores : l.stores,
+        autoExpireDays:
+          settings.autoExpireDays !== undefined ? settings.autoExpireDays : l.autoExpireDays,
+      };
+    });
+    saveState(state);
+  },
+
   subscribeItems(listId, onUpdate): Unsubscribe {
     const emit = () => {
       const state = loadState();
-      onUpdate([...(state.itemsByList[listId] || [])]);
+      const now = Date.now();
+      const active = (state.itemsByList[listId] || []).filter(
+        (it) => it.expiresAt === null || it.expiresAt > now
+      );
+      onUpdate(active);
     };
     emit();
     listeners.add(emit);
@@ -316,11 +347,16 @@ export const demoService: GroceryDataService = {
     const state = loadState();
     const now = Date.now();
     const quantity = (input.quantity || '').trim();
+    const store = (input.store || '').trim();
+    const expireInDays =
+      input.expireInDays && input.expireInDays > 0 ? input.expireInDays : null;
+
     const item: GroceryItem = {
       id: makeId('item'),
       name,
       quantity,
       category: input.category || guessCategory(name),
+      store,
       checked: false,
       addedByUid: user.uid,
       addedByName: user.displayName,
@@ -328,10 +364,17 @@ export const demoService: GroceryDataService = {
       checkedByUid: null,
       checkedByName: null,
       checkedAt: null,
+      expiresAt: expireInDays ? now + expireInDays * DAY_MS : null,
       updatedAt: now,
     };
+
+    const details: string[] = [];
+    if (quantity) details.push(`Qty: ${quantity}`);
+    if (store) details.push(`Store: ${store}`);
+    if (expireInDays) details.push(`Expires in ${expireInDays}d`);
+
     state.itemsByList[listId] = [item, ...(state.itemsByList[listId] || [])];
-    pushAudit(state, listId, item.id, item.name, 'added', user, quantity ? `Qty: ${quantity}` : undefined);
+    pushAudit(state, listId, item.id, item.name, 'added', user, details.join(' · ') || undefined);
     saveState(state);
   },
 
@@ -351,7 +394,15 @@ export const demoService: GroceryDataService = {
           }
         : it
     );
-    pushAudit(state, listId, item.id, item.name, nextChecked ? 'checked' : 'unchecked', user);
+    pushAudit(
+      state,
+      listId,
+      item.id,
+      item.name,
+      nextChecked ? 'checked' : 'unchecked',
+      user,
+      item.store ? `Store: ${item.store}` : undefined
+    );
     saveState(state);
   },
 
@@ -359,17 +410,30 @@ export const demoService: GroceryDataService = {
     const nextName = updates.name.trim();
     if (!nextName) return;
     const nextQty = updates.quantity.trim();
+    const nextStore = updates.store.trim();
     const state = loadState();
     const now = Date.now();
 
     const changes: string[] = [];
     if (nextName !== item.name) changes.push(`renamed from "${item.name}"`);
     if (nextQty !== item.quantity) changes.push(nextQty ? `qty: ${nextQty}` : 'cleared qty');
+    if (nextStore !== item.store) changes.push(nextStore ? `store: ${nextStore}` : 'any store');
     if (updates.category !== item.category) changes.push(`aisle: ${updates.category}`);
+    if (updates.expiresAt !== item.expiresAt) {
+      changes.push(updates.expiresAt ? 'updated expiration' : 'expiration off');
+    }
 
     state.itemsByList[listId] = (state.itemsByList[listId] || []).map((it) =>
       it.id === item.id
-        ? { ...it, name: nextName, quantity: nextQty, category: updates.category, updatedAt: now }
+        ? {
+            ...it,
+            name: nextName,
+            quantity: nextQty,
+            category: updates.category,
+            store: nextStore,
+            expiresAt: updates.expiresAt,
+            updatedAt: now,
+          }
         : it
     );
     pushAudit(state, listId, item.id, nextName, 'edited', user, changes.join(', ') || undefined);

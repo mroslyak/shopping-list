@@ -1321,3 +1321,193 @@ button {
   z-index: 50;
   white-space: nowrap;
 }
+
+/* Store Filter, Store Pills & Auto-Expiration */
+.meta-pills-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.meta-store-pill,
+.meta-expire-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.meta-store-pill {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.meta-expire-pill {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.inline-add-store {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.text-input-sm {
+  height: 36px;
+  font-size: 0.86rem;
+}
+
+.store-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.store-filter-scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.store-filter-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.store-filter-scroll .chip {
+  flex-shrink: 0;
+}
+
+.chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.chip-active .chip-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.store-settings-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.store-settings-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.store-pill,
+.expire-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.store-pill {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.expire-pill {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.expire-pill.expiring-soon {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.is-checked .store-pill,
+.is-checked .expire-pill {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.settings-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 650;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.store-manage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.removable-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 8px 5px 10px;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.removable-chip-x {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.removable-chip-x:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+

@@ -1,4 +1,5 @@
-export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
+export const SEVEN_DAYS_MS = 7 * DAY_MS;
 
 export function formatRelativeTime(timestampMs: number, nowMs = Date.now()): string {
   const diffSec = Math.max(0, Math.floor((nowMs - timestampMs) / 1000));
@@ -10,6 +11,23 @@ export function formatRelativeTime(timestampMs: number, nowMs = Date.now()): str
   const diffDays = Math.floor(diffHr / 24);
   if (diffDays === 1) return 'yesterday';
   return `${diffDays}d ago`;
+}
+
+export function formatTimeUntilExpiry(expiresAtMs: number, nowMs = Date.now()): string {
+  const diffMs = expiresAtMs - nowMs;
+  if (diffMs <= 0) return 'expired';
+  const diffMin = Math.ceil(diffMs / (60 * 1000));
+  if (diffMin < 60) return `in ${diffMin}m`;
+  const diffHr = Math.ceil(diffMs / (60 * 60 * 1000));
+  if (diffHr < 24) return `in ${diffHr}h`;
+  const diffDays = Math.ceil(diffMs / DAY_MS);
+  return `in ${diffDays}d`;
+}
+
+export function isExpiringSoon(expiresAtMs: number | null, nowMs = Date.now()): boolean {
+  if (!expiresAtMs) return false;
+  const remaining = expiresAtMs - nowMs;
+  return remaining > 0 && remaining <= DAY_MS;
 }
 
 export function formatClockTime(timestampMs: number): string {
@@ -24,7 +42,7 @@ export function formatDayHeading(timestampMs: number, nowMs = Date.now()): strin
   const now = new Date(nowMs);
 
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / (24 * 60 * 60 * 1000));
+  const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
 
   if (diffDays === 0) return 'Today';
   if (diffDays === 1) return 'Yesterday';

@@ -1,20 +1,40 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Layers,
   List as ListIcon,
   Pencil,
+  Settings2,
+  Store,
   Trash2,
   X,
 } from 'lucide-react';
-import { CategoryId, GroceryItem, UpdateItemInput } from '../types';
+import {
+  CategoryId,
+  EXPIRATION_PRESETS,
+  GroceryItem,
+  UpdateItemInput,
+} from '../types';
 import { CATEGORIES, CATEGORY_MAP } from '../utils/categories';
-import { formatRelativeTime } from '../utils/time';
+import {
+  DAY_MS,
+  formatRelativeTime,
+  formatTimeUntilExpiry,
+  isExpiringSoon,
+} from '../utils/time';
+
+export const STORE_FILTER_ALL = '__ALL__';
+export const STORE_FILTER_UNASSIGNED = '__NONE__';
 
 interface ShoppingListViewProps {
   items: GroceryItem[];
+  stores: string[];
+  selectedStore: string;
+  onSelectStore: (store: string) => void;
+  onOpenSettings: () => void;
   onToggleChecked: (item: GroceryItem) => Promise<void>;
   onUpdateItem: (item: GroceryItem, updates: UpdateItemInput) => Promise<void>;
   onDeleteItem: (item: GroceryItem) => Promise<void>;
@@ -23,6 +43,10 @@ interface ShoppingListViewProps {
 
 export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
   items,
+  stores,
+  selectedStore,
+  onSelectStore,
+  onOpenSettings,
   onToggleChecked,
   onUpdateItem,
   onDeleteItem,
@@ -30,23 +54,83 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 }) => {
   const [groupByAisle, setGroupByAisle] = useState(true);
   const [showChecked, setShowChecked] = useState(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
   const [editingItem, setEditingItem] = useState<GroceryItem | null>(null);
   const [editName, setEditName] = useState('');
   const [editQty, setEditQty] = useState('');
   const [editCat, setEditCat] = useState<CategoryId>('other');
+  const [editStore, setEditStore] = useState('');
+  const [editExpireMode, setEditExpireMode] = useState<'keep' | number | null>('keep');
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Refresh clock every minute so auto-expired items vanish on time and countdowns stay fresh
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const liveItems = useMemo(
+    () => items.filter((i) => i.expiresAt === null || i.expiresAt > nowMs),
+    [items, nowMs]
+  );
+
+  // Combine configured stores with any store names present on existing items
+  const allStoreNames = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const s of stores) {
+      const trimmed = s.trim();
+      if (trimmed && !seen.has(trimmed.toLowerCase())) {
+        seen.add(trimmed.toLowerCase());
+        list.push(trimmed);
+      }
+    }
+    for (const item of liveItems) {
+      const trimmed = item.store.trim();
+      if (trimmed && !seen.has(trimmed.toLowerCase())) {
+        seen.add(trimmed.toLowerCase());
+        list.push(trimmed);
+      }
+    }
+    return list;
+  }, [stores, liveItems]);
+
+  const activeCountsByStore = useMemo(() => {
+    const counts = new Map<string, number>();
+    let unassigned = 0;
+    let total = 0;
+    for (const item of liveItems) {
+      if (item.checked) continue;
+      total += 1;
+      if (!item.store) {
+        unassigned += 1;
+      } else {
+        counts.set(item.store, (counts.get(item.store) || 0) + 1);
+      }
+    }
+    return { counts, unassigned, total };
+  }, [liveItems]);
+
+  const storeFilteredItems = useMemo(() => {
+    if (selectedStore === STORE_FILTER_ALL) return liveItems;
+    if (selectedStore === STORE_FILTER_UNASSIGNED) {
+      return liveItems.filter((i) => !i.store);
+    }
+    return liveItems.filter((i) => i.store === selectedStore);
+  }, [liveItems, selectedStore]);
+
   const activeItems = useMemo(
-    () => items.filter((i) => !i.checked).sort((a, b) => b.addedAt - a.addedAt),
-    [items]
+    () => storeFilteredItems.filter((i) => !i.checked).sort((a, b) => b.addedAt - a.addedAt),
+    [storeFilteredItems]
   );
 
   const checkedItems = useMemo(
     () =>
-      items
+      storeFilteredItems
         .filter((i) => i.checked)
         .sort((a, b) => (b.checkedAt ?? b.updatedAt) - (a.checkedAt ?? a.updatedAt)),
-    [items]
+    [storeFilteredItems]
   );
 
   const groupedActive = useMemo(() => {
@@ -67,6 +151,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     setEditName(item.name);
     setEditQty(item.quantity);
     setEditCat(item.category);
+    setEditStore(item.store);
+    setEditExpireMode(item.expiresAt ? 'keep' : null);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -74,10 +160,19 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     if (!editingItem || !editName.trim() || savingEdit) return;
     setSavingEdit(true);
     try {
+      let nextExpiresAt: number | null = editingItem.expiresAt;
+      if (editExpireMode === null) {
+        nextExpiresAt = null;
+      } else if (typeof editExpireMode === 'number') {
+        nextExpiresAt = Date.now() + editExpireMode * DAY_MS;
+      }
+
       await onUpdateItem(editingItem, {
         name: editName.trim(),
         quantity: editQty.trim(),
         category: editCat,
+        store: editStore,
+        expiresAt: nextExpiresAt,
       });
       setEditingItem(null);
     } finally {
@@ -87,6 +182,8 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
   const renderItemRow = (item: GroceryItem) => {
     const cat = CATEGORY_MAP[item.category] || CATEGORY_MAP.other;
+    const expiringSoon = isExpiringSoon(item.expiresAt, nowMs);
+
     return (
       <div key={item.id} className={`grocery-row ${item.checked ? 'is-checked' : ''}`}>
         <button
@@ -102,6 +199,18 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           <div className="grocery-row-top">
             <span className="grocery-item-name">{item.name}</span>
             {item.quantity && <span className="qty-pill">{item.quantity}</span>}
+            {item.store && (
+              <span className="store-pill">
+                <Store size={11} />
+                {item.store}
+              </span>
+            )}
+            {item.expiresAt && (
+              <span className={`expire-pill ${expiringSoon ? 'expiring-soon' : ''}`}>
+                <Clock size={11} />
+                {formatTimeUntilExpiry(item.expiresAt, nowMs)}
+              </span>
+            )}
           </div>
           <div className="grocery-row-sub">
             {!groupByAisle && !item.checked && (
@@ -112,11 +221,12 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             {item.checked && item.checkedByName ? (
               <span>
                 Checked by <strong>{item.checkedByName}</strong> ·{' '}
-                {formatRelativeTime(item.checkedAt ?? item.updatedAt)}
+                {formatRelativeTime(item.checkedAt ?? item.updatedAt, nowMs)}
               </span>
             ) : (
               <span>
-                Added by <strong>{item.addedByName}</strong> · {formatRelativeTime(item.addedAt)}
+                Added by <strong>{item.addedByName}</strong> ·{' '}
+                {formatRelativeTime(item.addedAt, nowMs)}
               </span>
             )}
           </div>
@@ -136,11 +246,70 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
 
   return (
     <div className="list-container">
+      {/* Store filter bar */}
+      <div className="store-filter-bar" role="region" aria-label="Filter by store">
+        <div className="store-filter-scroll">
+          <button
+            type="button"
+            className={`chip ${selectedStore === STORE_FILTER_ALL ? 'chip-active' : ''}`}
+            onClick={() => onSelectStore(STORE_FILTER_ALL)}
+          >
+            <span>All stores</span>
+            {activeCountsByStore.total > 0 && (
+              <span className="chip-count">{activeCountsByStore.total}</span>
+            )}
+          </button>
+
+          {allStoreNames.map((store) => {
+            const count = activeCountsByStore.counts.get(store) || 0;
+            return (
+              <button
+                key={store}
+                type="button"
+                className={`chip ${selectedStore === store ? 'chip-active' : ''}`}
+                onClick={() => onSelectStore(store)}
+              >
+                <Store size={13} />
+                <span>{store}</span>
+                {count > 0 && <span className="chip-count">{count}</span>}
+              </button>
+            );
+          })}
+
+          {activeCountsByStore.unassigned > 0 && (
+            <button
+              type="button"
+              className={`chip ${selectedStore === STORE_FILTER_UNASSIGNED ? 'chip-active' : ''}`}
+              onClick={() => onSelectStore(STORE_FILTER_UNASSIGNED)}
+            >
+              <span>Any store</span>
+              <span className="chip-count">{activeCountsByStore.unassigned}</span>
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="store-settings-btn"
+          onClick={onOpenSettings}
+          title="Manage stores & auto-expire defaults"
+          aria-label="Manage stores and auto-expire defaults"
+        >
+          <Settings2 size={16} />
+        </button>
+      </div>
+
       <div className="section-toolbar">
         <span className="section-count">
           {activeItems.length === 0
-            ? 'All caught up!'
-            : `${activeItems.length} item${activeItems.length === 1 ? '' : 's'} to buy`}
+            ? selectedStore === STORE_FILTER_ALL
+              ? 'All caught up!'
+              : `No items to buy${selectedStore !== STORE_FILTER_UNASSIGNED ? ` at ${selectedStore}` : ''}`
+            : `${activeItems.length} item${activeItems.length === 1 ? '' : 's'} to buy${
+                selectedStore !== STORE_FILTER_ALL && selectedStore !== STORE_FILTER_UNASSIGNED
+                  ? ` · ${selectedStore}`
+                  : ''
+              }`}
         </span>
 
         {activeItems.length > 0 && (
@@ -158,8 +327,16 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
       {activeItems.length === 0 ? (
         <div className="empty-card">
           <div className="empty-emoji">🛒</div>
-          <p className="empty-title">Your cart is clear</p>
-          <p className="empty-sub">Add an item above and everyone in your family sees it instantly.</p>
+          <p className="empty-title">
+            {selectedStore === STORE_FILTER_ALL
+              ? 'Your cart is clear'
+              : 'Nothing left for this store'}
+          </p>
+          <p className="empty-sub">
+            {selectedStore === STORE_FILTER_ALL
+              ? 'Add an item above and everyone in your family sees it instantly.'
+              : 'Add a new item above or switch back to All stores.'}
+          </p>
         </div>
       ) : groupByAisle ? (
         <div className="aisle-groups">
@@ -201,7 +378,9 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             </button>
           </div>
 
-          {showChecked && <div className="items-card checked-card">{checkedItems.map(renderItemRow)}</div>}
+          {showChecked && (
+            <div className="items-card checked-card">{checkedItems.map(renderItemRow)}</div>
+          )}
         </section>
       )}
 
@@ -246,13 +425,62 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
               </div>
 
               <div className="form-group">
+                <label>Store</label>
+                <div className="category-chips">
+                  <button
+                    type="button"
+                    className={`chip chip-sm ${editStore === '' ? 'chip-active' : ''}`}
+                    onClick={() => setEditStore('')}
+                  >
+                    Any store
+                  </button>
+                  {allStoreNames.map((store) => (
+                    <button
+                      key={store}
+                      type="button"
+                      className={`chip chip-sm ${editStore === store ? 'chip-active' : ''}`}
+                      onClick={() => setEditStore(store)}
+                    >
+                      <Store size={12} />
+                      <span>{store}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label>Auto-expire</label>
+                <div className="category-chips">
+                  {editingItem.expiresAt && (
+                    <button
+                      type="button"
+                      className={`chip chip-sm ${editExpireMode === 'keep' ? 'chip-active' : ''}`}
+                      onClick={() => setEditExpireMode('keep')}
+                    >
+                      Keep ({formatTimeUntilExpiry(editingItem.expiresAt, nowMs)})
+                    </button>
+                  )}
+                  {EXPIRATION_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className={`chip chip-sm ${editExpireMode === preset.days ? 'chip-active' : ''}`}
+                      onClick={() => setEditExpireMode(preset.days)}
+                    >
+                      {preset.days ? `${preset.label} from now` : 'Never'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="form-group">
                 <label>Aisle</label>
                 <div className="category-chips">
                   {CATEGORIES.map((cat) => (
                     <button
                       key={cat.id}
                       type="button"
-                      className={`chip ${editCat === cat.id ? 'chip-active' : ''}`}
+                      className={`chip chip-sm ${editCat === cat.id ? 'chip-active' : ''}`}
                       onClick={() => setEditCat(cat.id)}
                     >
                       <span>{cat.emoji}</span>

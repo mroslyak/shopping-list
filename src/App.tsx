@@ -5,8 +5,12 @@ import { AuditHistoryView } from './components/AuditHistoryView';
 import { AuthScreen } from './components/AuthScreen';
 import { Header } from './components/Header';
 import { InstallBanner } from './components/InstallBanner';
-import { ShareListModal } from './components/ShareListModal';
-import { ShoppingListView } from './components/ShoppingListView';
+import { ShareListModal, ShareModalTab } from './components/ShareListModal';
+import {
+  ShoppingListView,
+  STORE_FILTER_ALL,
+  STORE_FILTER_UNASSIGNED,
+} from './components/ShoppingListView';
 import { DEMO_PERSONAS, demoService } from './services/demoService';
 import {
   completeRedirectIfNeeded,
@@ -46,10 +50,11 @@ export const App: React.FC = () => {
   const [activeListId, setActiveListId] = useState<string | null>(() =>
     localStorage.getItem(ACTIVE_LIST_STORAGE_KEY)
   );
+  const [selectedStore, setSelectedStore] = useState<string>(STORE_FILTER_ALL);
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [activeTab, setActiveTab] = useState<'list' | 'audit'>('list');
-  const [showShareModal, setShowShareModal] = useState(false);
+  const [shareModalTab, setShareModalTab] = useState<ShareModalTab | null>(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -176,6 +181,11 @@ export const App: React.FC = () => {
     [lists, activeListId]
   );
 
+  // Reset store filter when switching lists
+  useEffect(() => {
+    setSelectedStore(STORE_FILTER_ALL);
+  }, [activeList?.id]);
+
   // Subscribe to active list's items and 7-day audit log
   useEffect(() => {
     if (!activeList) {
@@ -207,7 +217,15 @@ export const App: React.FC = () => {
     };
   }, [activeList?.id, service]);
 
-  const activeCount = useMemo(() => items.filter((i) => !i.checked).length, [items]);
+  const activeCount = useMemo(() => {
+    const now = Date.now();
+    return items.filter((i) => !i.checked && (i.expiresAt === null || i.expiresAt > now)).length;
+  }, [items]);
+
+  const defaultStoreForNewItem =
+    selectedStore !== STORE_FILTER_ALL && selectedStore !== STORE_FILTER_UNASSIGNED
+      ? selectedStore
+      : '';
 
   const handleSelectList = (listId: string) => {
     setActiveListId(listId);
@@ -220,6 +238,17 @@ export const App: React.FC = () => {
       return;
     }
     await signOutFirebase();
+  };
+
+  const handleAddStoreToList = async (storeName: string) => {
+    if (!activeList) return;
+    const trimmed = storeName.trim();
+    if (!trimmed) return;
+    if (activeList.stores.some((s) => s.toLowerCase() === trimmed.toLowerCase())) return;
+    await service.updateListSettings(activeList.id, {
+      stores: [...activeList.stores, trimmed],
+    });
+    showToast(`Added store "${trimmed}"`);
   };
 
   if (!authReady) {
@@ -249,7 +278,7 @@ export const App: React.FC = () => {
         activeList={activeList}
         isOnline={isOnline}
         onSelectList={handleSelectList}
-        onOpenShareModal={() => setShowShareModal(true)}
+        onOpenShareModal={() => setShareModalTab('share')}
         onSignOut={handleSignOut}
         onSwitchDemoUser={demoUser ? (persona) => setDemoUser(persona) : undefined}
       />
@@ -260,13 +289,21 @@ export const App: React.FC = () => {
         {activeTab === 'list' && activeList && (
           <>
             <AddItemBar
+              stores={activeList.stores}
+              defaultStore={defaultStoreForNewItem}
+              defaultExpireDays={activeList.autoExpireDays}
               onAdd={async (input) => {
                 await service.addItem(activeList.id, user, input);
               }}
+              onAddStore={handleAddStoreToList}
             />
 
             <ShoppingListView
               items={items}
+              stores={activeList.stores}
+              selectedStore={selectedStore}
+              onSelectStore={setSelectedStore}
+              onOpenSettings={() => setShareModalTab('settings')}
               onToggleChecked={async (item) => {
                 await service.toggleItemChecked(activeList.id, user, item);
               }}
@@ -280,7 +317,9 @@ export const App: React.FC = () => {
               }}
               onClearChecked={async (checked) => {
                 await service.clearCheckedItems(activeList.id, user, checked);
-                showToast(`Cleared ${checked.length} checked item${checked.length === 1 ? '' : 's'}`);
+                showToast(
+                  `Cleared ${checked.length} checked item${checked.length === 1 ? '' : 's'}`
+                );
               }}
             />
           </>
@@ -316,10 +355,11 @@ export const App: React.FC = () => {
         </button>
       </nav>
 
-      {showShareModal && (
+      {shareModalTab && (
         <ShareListModal
           activeList={activeList}
-          onClose={() => setShowShareModal(false)}
+          initialTab={shareModalTab}
+          onClose={() => setShareModalTab(null)}
           onCreateList={async (name) => {
             const created = await service.createList(user, name);
             handleSelectList(created.id);
@@ -329,6 +369,11 @@ export const App: React.FC = () => {
             const joinedId = await service.joinListByCode(user, code);
             handleSelectList(joinedId);
             showToast('Joined shared list!');
+          }}
+          onUpdateSettings={async (settings) => {
+            if (!activeList) return;
+            await service.updateListSettings(activeList.id, settings);
+            showToast('List settings saved');
           }}
         />
       )}

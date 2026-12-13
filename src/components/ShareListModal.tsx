@@ -1,25 +1,45 @@
 import React, { useState } from 'react';
-import { Check, Copy, Link as LinkIcon, Plus, UserPlus, Users, X } from 'lucide-react';
-import { GroceryList } from '../types';
+import {
+  Check,
+  Clock,
+  Copy,
+  Link as LinkIcon,
+  Plus,
+  Settings2,
+  Store,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { EXPIRATION_PRESETS, GroceryList, UpdateListSettingsInput } from '../types';
 import { getInitials } from '../utils/time';
+
+export type ShareModalTab = 'share' | 'settings' | 'join' | 'create';
 
 interface ShareListModalProps {
   activeList: GroceryList | null;
+  initialTab?: ShareModalTab;
   onClose: () => void;
   onCreateList: (name: string) => Promise<void>;
   onJoinList: (code: string) => Promise<void>;
+  onUpdateSettings: (settings: UpdateListSettingsInput) => Promise<void>;
 }
 
 export const ShareListModal: React.FC<ShareListModalProps> = ({
   activeList,
+  initialTab,
   onClose,
   onCreateList,
   onJoinList,
+  onUpdateSettings,
 }) => {
-  const [tab, setTab] = useState<'share' | 'join' | 'create'>(activeList ? 'share' : 'create');
+  const [tab, setTab] = useState<ShareModalTab>(
+    initialTab ?? (activeList ? 'share' : 'create')
+  );
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const [joinCode, setJoinCode] = useState('');
   const [newListName, setNewListName] = useState('');
+  const [newStoreInput, setNewStoreInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,13 +86,62 @@ export const ShareListModal: React.FC<ShareListModalProps> = ({
     }
   };
 
+  const handleAddStore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeList) return;
+    const trimmed = newStoreInput.trim();
+    if (!trimmed) return;
+    if (activeList.stores.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+      setNewStoreInput('');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await onUpdateSettings({ stores: [...activeList.stores, trimmed] });
+      setNewStoreInput('');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not save store.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveStore = async (storeName: string) => {
+    if (!activeList) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onUpdateSettings({
+        stores: activeList.stores.filter((s) => s !== storeName),
+      });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not remove store.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSetDefaultExpire = async (days: number | null) => {
+    if (!activeList) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onUpdateSettings({ autoExpireDays: days });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not update expiration setting.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const members = activeList ? Object.values(activeList.members) : [];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>Family &amp; Lists</h2>
+          <h2>Family &amp; List Settings</h2>
           <button type="button" className="icon-close-btn" onClick={onClose} aria-label="Close">
             <X size={20} />
           </button>
@@ -88,8 +157,21 @@ export const ShareListModal: React.FC<ShareListModalProps> = ({
                 setError(null);
               }}
             >
-              <Users size={15} />
+              <Users size={14} />
               <span>Share</span>
+            </button>
+          )}
+          {activeList && (
+            <button
+              type="button"
+              className={`seg-tab ${tab === 'settings' ? 'active' : ''}`}
+              onClick={() => {
+                setTab('settings');
+                setError(null);
+              }}
+            >
+              <Settings2 size={14} />
+              <span>Settings</span>
             </button>
           )}
           <button
@@ -100,7 +182,7 @@ export const ShareListModal: React.FC<ShareListModalProps> = ({
               setError(null);
             }}
           >
-            <UserPlus size={15} />
+            <UserPlus size={14} />
             <span>Join</span>
           </button>
           <button
@@ -111,8 +193,8 @@ export const ShareListModal: React.FC<ShareListModalProps> = ({
               setError(null);
             }}
           >
-            <Plus size={15} />
-            <span>New List</span>
+            <Plus size={14} />
+            <span>New</span>
           </button>
         </div>
 
@@ -164,6 +246,85 @@ export const ShareListModal: React.FC<ShareListModalProps> = ({
                   </li>
                 ))}
               </ul>
+            </div>
+          </div>
+        )}
+
+        {tab === 'settings' && activeList && (
+          <div className="modal-section">
+            <div className="settings-card">
+              <div className="settings-heading">
+                <Clock size={15} />
+                <span>Default Auto-Expire for New Items</span>
+              </div>
+              <p className="modal-hint">
+                Automatically remove items after this many days (you can override per item when
+                adding or editing).
+              </p>
+              <div className="category-chips">
+                {EXPIRATION_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className={`chip chip-sm ${
+                      activeList.autoExpireDays === preset.days ? 'chip-active' : ''
+                    }`}
+                    disabled={busy}
+                    onClick={() => handleSetDefaultExpire(preset.days)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-heading">
+                <Store size={15} />
+                <span>Store Names ({activeList.stores.length})</span>
+              </div>
+              <p className="modal-hint">
+                Tag items with a store so anyone at Costco or Trader Joe&rsquo;s can filter to just
+                that store.
+              </p>
+
+              <div className="store-manage-chips">
+                {activeList.stores.map((store) => (
+                  <span key={store} className="removable-chip">
+                    <Store size={12} />
+                    <span>{store}</span>
+                    <button
+                      type="button"
+                      className="removable-chip-x"
+                      disabled={busy}
+                      onClick={() => handleRemoveStore(store)}
+                      aria-label={`Remove ${store}`}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+                {activeList.stores.length === 0 && (
+                  <span className="modal-hint">No stores configured yet.</span>
+                )}
+              </div>
+
+              <form onSubmit={handleAddStore} className="inline-add-store">
+                <input
+                  type="text"
+                  className="text-input text-input-sm"
+                  placeholder="Add store name (e.g., Safeway, Aldi)..."
+                  value={newStoreInput}
+                  onChange={(e) => setNewStoreInput(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  disabled={!newStoreInput.trim() || busy}
+                >
+                  Add
+                </button>
+              </form>
             </div>
           </div>
         )}

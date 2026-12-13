@@ -17,12 +17,13 @@ import {
   AuditAction,
   AuditEvent,
   CategoryId,
+  DEFAULT_STORES,
   GroceryItem,
   GroceryList,
   ListMember,
 } from '../types';
 import { guessCategory } from '../utils/categories';
-import { generateInviteCode, SEVEN_DAYS_MS } from '../utils/time';
+import { DAY_MS, generateInviteCode, SEVEN_DAYS_MS } from '../utils/time';
 import { GroceryDataService, Unsubscribe } from './dataService';
 import { getFirestoreDb } from './firebase';
 
@@ -32,6 +33,29 @@ function toMillis(value: unknown, fallback = Date.now()): number {
   }
   if (typeof value === 'number') return value;
   return fallback;
+}
+
+function toNullableMillis(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'object' && 'toMillis' in value) {
+    return (value as Timestamp).toMillis();
+  }
+  if (typeof value === 'number') return value;
+  return null;
+}
+
+function normalizeStores(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_STORES];
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const item of raw) {
+    const name = String(item || '').trim();
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      cleaned.push(name);
+    }
+  }
+  return cleaned;
 }
 
 function buildAuditDoc(
@@ -86,6 +110,10 @@ export const firestoreService: GroceryDataService = {
                 joinedAt: toMillis(m.joinedAt),
               };
             }
+            const rawExpire = data.autoExpireDays;
+            const autoExpireDays =
+              typeof rawExpire === 'number' && rawExpire > 0 ? rawExpire : null;
+
             return {
               id: d.id,
               name: String(data.name || 'Grocery List'),
@@ -93,6 +121,8 @@ export const firestoreService: GroceryDataService = {
               ownerId: String(data.ownerId || ''),
               memberIds: Array.isArray(data.memberIds) ? (data.memberIds as string[]) : [],
               members,
+              stores: normalizeStores(data.stores),
+              autoExpireDays,
               createdAt: toMillis(data.createdAt),
             };
           })
@@ -110,6 +140,7 @@ export const firestoreService: GroceryDataService = {
     const inviteCode = generateInviteCode();
     const now = Date.now();
     const trimmedName = name.trim() || 'Family Groceries';
+    const stores = [...DEFAULT_STORES];
 
     const member: ListMember = {
       uid: user.uid,
@@ -131,6 +162,8 @@ export const firestoreService: GroceryDataService = {
           joinedAt: Timestamp.fromMillis(now),
         },
       },
+      stores,
+      autoExpireDays: null,
       createdAt: Timestamp.fromMillis(now),
     });
 
@@ -150,6 +183,8 @@ export const firestoreService: GroceryDataService = {
       ownerId: user.uid,
       memberIds: [user.uid],
       members: { [user.uid]: member },
+      stores,
+      autoExpireDays: null,
       createdAt: now,
     };
   },
@@ -186,6 +221,22 @@ export const firestoreService: GroceryDataService = {
     return listId;
   },
 
+  async updateListSettings(listId, settings): Promise<void> {
+    const db = getFirestoreDb();
+    const patch: Record<string, unknown> = {};
+    if (settings.stores !== undefined) {
+      patch.stores = normalizeStores(settings.stores);
+    }
+    if (settings.autoExpireDays !== undefined) {
+      patch.autoExpireDays =
+        settings.autoExpireDays && settings.autoExpireDays > 0
+          ? settings.autoExpireDays
+          : null;
+    }
+    if (Object.keys(patch).length === 0) return;
+    await updateDoc(doc(db, 'lists', listId), patch);
+  },
+
   subscribeItems(listId, onUpdate, onError): Unsubscribe {
     const db = getFirestoreDb();
     const q = query(
@@ -196,23 +247,30 @@ export const firestoreService: GroceryDataService = {
     return onSnapshot(
       q,
       (snap) => {
-        const items: GroceryItem[] = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            name: String(data.name || ''),
-            quantity: String(data.quantity || ''),
-            category: (data.category as CategoryId) || 'other',
-            checked: Boolean(data.checked),
-            addedByUid: String(data.addedByUid || ''),
-            addedByName: String(data.addedByName || 'Someone'),
-            addedAt: toMillis(data.addedAt),
-            checkedByUid: (data.checkedByUid as string | null) ?? null,
-            checkedByName: (data.checkedByName as string | null) ?? null,
-            checkedAt: data.checkedAt ? toMillis(data.checkedAt) : null,
-            updatedAt: toMillis(data.updatedAt),
-          };
-        });
+        const now = Date.now();
+        const items: GroceryItem[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              name: String(data.name || ''),
+              quantity: String(data.quantity || ''),
+              category: (data.category as CategoryId) || 'other',
+              store: String(data.store || ''),
+              checked: Boolean(data.checked),
+              addedByUid: String(data.addedByUid || ''),
+              addedByName: String(data.addedByName || 'Someone'),
+              addedAt: toMillis(data.addedAt),
+              checkedByUid: (data.checkedByUid as string | null) ?? null,
+              checkedByName: (data.checkedByName as string | null) ?? null,
+              checkedAt: toNullableMillis(data.checkedAt),
+              expiresAt: toNullableMillis(data.expiresAt),
+              updatedAt: toMillis(data.updatedAt),
+            };
+          })
+          // Hide expired items immediately while Firestore TTL deletes them in the background
+          .filter((item) => item.expiresAt === null || item.expiresAt > now);
+
         onUpdate(items);
       },
       (err) => onError(err)
@@ -264,17 +322,27 @@ export const firestoreService: GroceryDataService = {
     if (!name) return;
 
     const quantity = (input.quantity || '').trim();
+    const store = (input.store || '').trim();
     const category = input.category || guessCategory(name);
     const now = Date.now();
+    const expireInDays =
+      input.expireInDays && input.expireInDays > 0 ? input.expireInDays : null;
+    const expiresAtMs = expireInDays ? now + expireInDays * DAY_MS : null;
 
     const itemRef = doc(collection(db, 'lists', listId, 'items'));
     const auditRef = doc(collection(db, 'lists', listId, 'auditEvents'));
+
+    const detailParts: string[] = [];
+    if (quantity) detailParts.push(`Qty: ${quantity}`);
+    if (store) detailParts.push(`Store: ${store}`);
+    if (expireInDays) detailParts.push(`Expires in ${expireInDays}d`);
 
     const batch = writeBatch(db);
     batch.set(itemRef, {
       name,
       quantity,
       category,
+      store,
       checked: false,
       addedByUid: user.uid,
       addedByName: user.displayName,
@@ -282,12 +350,14 @@ export const firestoreService: GroceryDataService = {
       checkedByUid: null,
       checkedByName: null,
       checkedAt: null,
+      // Firestore TTL policy automatically removes item docs once expiresAt passes
+      expiresAt: expiresAtMs ? Timestamp.fromMillis(expiresAtMs) : null,
       updatedAt: Timestamp.fromMillis(now),
     });
 
     batch.set(
       auditRef,
-      buildAuditDoc(itemRef.id, name, 'added', user, quantity ? `Qty: ${quantity}` : undefined)
+      buildAuditDoc(itemRef.id, name, 'added', user, detailParts.join(' · ') || undefined)
     );
 
     await batch.commit();
@@ -312,7 +382,13 @@ export const firestoreService: GroceryDataService = {
 
     batch.set(
       auditRef,
-      buildAuditDoc(item.id, item.name, nextChecked ? 'checked' : 'unchecked', user)
+      buildAuditDoc(
+        item.id,
+        item.name,
+        nextChecked ? 'checked' : 'unchecked',
+        user,
+        item.store ? `Store: ${item.store}` : undefined
+      )
     );
 
     await batch.commit();
@@ -323,6 +399,7 @@ export const firestoreService: GroceryDataService = {
     const nextName = updates.name.trim();
     if (!nextName) return;
     const nextQty = updates.quantity.trim();
+    const nextStore = updates.store.trim();
     const now = Date.now();
 
     const itemRef = doc(db, 'lists', listId, 'items', item.id);
@@ -331,13 +408,19 @@ export const firestoreService: GroceryDataService = {
     const changes: string[] = [];
     if (nextName !== item.name) changes.push(`renamed from "${item.name}"`);
     if (nextQty !== item.quantity) changes.push(nextQty ? `qty: ${nextQty}` : 'cleared qty');
+    if (nextStore !== item.store) changes.push(nextStore ? `store: ${nextStore}` : 'any store');
     if (updates.category !== item.category) changes.push(`aisle: ${updates.category}`);
+    if (updates.expiresAt !== item.expiresAt) {
+      changes.push(updates.expiresAt ? 'updated expiration' : 'expiration off');
+    }
 
     const batch = writeBatch(db);
     batch.update(itemRef, {
       name: nextName,
       quantity: nextQty,
       category: updates.category,
+      store: nextStore,
+      expiresAt: updates.expiresAt ? Timestamp.fromMillis(updates.expiresAt) : null,
       updatedAt: Timestamp.fromMillis(now),
     });
 

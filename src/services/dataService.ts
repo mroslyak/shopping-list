@@ -5,6 +5,7 @@ import {
   GroceryList,
   NewItemInput,
   UpdateItemInput,
+  UpdateListSettingsInput,
 } from '../types';
 
 export type Unsubscribe = () => void;
@@ -18,6 +19,7 @@ export interface GroceryDataService {
   ): Unsubscribe;
   createList(user: AppUser, name: string): Promise<GroceryList>;
   joinListByCode(user: AppUser, inviteCode: string): Promise<string>;
+  updateListSettings(listId: string, settings: UpdateListSettingsInput): Promise<void>;
   subscribeItems(
     listId: string,
     onUpdate: (items: GroceryItem[]) => void,
